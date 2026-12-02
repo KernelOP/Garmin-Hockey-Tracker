@@ -7,7 +7,26 @@
              player can see, and a 2026-11-09 report had it firing every ten
              seconds on the bench. -->
         <property id="changeAlerts"  type="boolean">false</property>
-        <property id="autoLap"       type="boolean">true</property>
+        <!-- The buzzing, finally. OFF since 2.6.0.
+             addLap() makes the watch fire its OWN lap alert at every segment
+             change - about 50 times a game - and Attention has no API that
+             suppresses it, so no combination of this app's settings could
+             ever silence it. The owner was told five times to turn this off
+             by hand and reasonably replied that the app should not need
+             telling: "remove the buzzing from the app completly, dont rely on
+             manually turning it off".
+             What it costs is the per-shift rows in Garmin Connect's Splits
+             tab. Those rows were never quite true anyway - addLap() cannot be
+             backdated, so a boundary sits several seconds after the change the
+             detector settled on, overstating ice time by about 11.5% and a
+             lap's average heart rate by up to 15 bpm (see setLapFields).
+             What survives is everything that matters: shifts, ice time, bench
+             time, average and longest shift, work:rest, on-ice heart rate and
+             hard time are all session fields, and the per-second on_ice trace
+             is still charted against heart rate, so every shift is still
+             visible in Connect as a square wave. Anyone who wants the Splits
+             rows and will accept the noise can turn this back on. -->
+        <property id="autoLap"       type="boolean">false</property>
         <property id="useGps"        type="boolean">true</property>
         <property id="activityType"  type="number">0</property>
         <!-- Minutes off the ice before the game ends itself; 0 turns it off.

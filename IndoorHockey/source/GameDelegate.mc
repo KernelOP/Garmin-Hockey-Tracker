@@ -321,13 +321,22 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
 
     //! MENU (hold UP): everything the buttons no longer do.
     //!
-    //! Only while a game is open. On READY and FINISHED every item the menu
-    //! builds is gated on a running or paused game, so it would push a titled
-    //! menu with nothing in it - a screen whose only way out is BACK.
+    //! Two different screens, because the question "what can I do here" has
+    //! two different answers. During a game it is the corrections and the ways
+    //! out. Before and after one it is the season history - which until 2.6.0
+    //! returned false and did nothing at all, because every item the game menu
+    //! builds is gated on a running or paused game and the result was a titled
+    //! menu with nothing in it.
+    //!
+    //! History is deliberately NOT offered mid-game. Reading last month's
+    //! averages is not something to be doing on the bench, and the in-game
+    //! menu already holds the two items that can end a game.
     public function onMenu() as Boolean {
         var state = _model.state;
         if (state != STATE_RUNNING && state != STATE_PAUSED) {
-            return false;
+            WatchUi.pushView(HistoryMenus.historyMenu(),
+                new $.HistoryMenuDelegate(), WatchUi.SLIDE_UP);
+            return true;
         }
         // Opening the menu answers a pending auto-end rather than hiding it.
         // Someone who feels the buzz and holds UP to reach Discard is reaching

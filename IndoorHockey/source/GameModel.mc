@@ -29,6 +29,7 @@ import Toybox.FitContributor;
 import Toybox.Lang;
 import Toybox.Position;
 import Toybox.System;
+import Toybox.Time;
 import Toybox.UserProfile;
 import Toybox.WatchUi;
 
@@ -408,8 +409,40 @@ class GameModel {
     //! Constructor.
     public function initialize() {
         detector = new ShiftDetector(1);
+        silenceLapAlertOnce();
         loadSettings();
         detector.start();
+    }
+
+    //! Set once this install has had its lap alert turned off.
+    private const LAP_SILENCED_KEY = "lapoff";
+
+    //! The 2.6.0 migration that actually stops the buzzing.
+    //!
+    //! Changing the default in settings.xml is not enough by itself. A
+    //! property default only applies while nothing is stored, and anybody who
+    //! has ever opened this app's settings in Garmin Connect has a stored
+    //! true - so the players being buzzed every ten seconds are exactly the
+    //! players a new default would not reach.
+    //!
+    //! Overriding a setting somebody may have chosen is not a thing to do
+    //! lightly, and this is the only place the app does it. The instruction
+    //! was explicit: "remove the buzzing from the app completly, dont rely on
+    //! manually turning it off". So it happens once per install and is
+    //! remembered, which means a player who turns the laps back on afterwards
+    //! keeps them - this never second-guesses the same person twice.
+    private function silenceLapAlertOnce() as Void {
+        try {
+            if (Application.Storage.getValue(LAP_SILENCED_KEY) != null) {
+                return;
+            }
+            Application.Properties.setValue("autoLap", false);
+            Application.Storage.setValue(LAP_SILENCED_KEY, true);
+        } catch (ex) {
+            // A watch that cannot store the flag runs this again next launch,
+            // which is harmless: it writes the same false to the same
+            // property. Worth no more than the attempt.
+        }
     }
 
     // ------------------------------------------------------------------
@@ -422,7 +455,7 @@ class GameModel {
         sensitivity = readNumber("sensitivity", 1, 0, 2);
         shiftAlerts = readBoolean("shiftAlerts", false);
         changeAlerts = readBoolean("changeAlerts", false);
-        autoLap = readBoolean("autoLap", true);
+        autoLap = readBoolean("autoLap", false);
         useGps = readBoolean("useGps", true);
         // Read, but only consulted when a session is created, so changing it
         // mid-game cannot retype an activity that is already recording.
@@ -1912,6 +1945,30 @@ class GameModel {
     // Finishing
     // ------------------------------------------------------------------
 
+    //! Add this game to the season ledger the watch keeps for itself.
+    //!
+    //! Called on both save paths - End Game from the menu, and the system
+    //! killing the app mid-game - because a game the system ended is still a
+    //! game that was played. The cost is one storage read and one write, which
+    //! is what saveIfRecording() already accepts for saveCalibration() and for
+    //! the same reason.
+    //!
+    //! A failure here is ignored on purpose, and GameHistory.record() reports
+    //! one rather than throwing. By the time this runs the activity is already
+    //! in the FIT file on its way to Garmin Connect, which is the durable
+    //! record of the game; this ledger only exists because Connect will chart
+    //! a developer field within one activity and never across a season.
+    private function recordHistory() as Void {
+        $.GameHistory.record(
+            Time.now().value(),
+            shiftCount,
+            (iceTimeMs() / 1000).toNumber(),
+            (benchTimeMs() / 1000).toNumber(),
+            (_longestShiftMs / 1000).toNumber(),
+            iceAverageHr(),
+            _hardSeconds);
+    }
+
     //! Finish the game. Saving writes the activity to Garmin Connect.
     public function endGame(keep as Boolean) as Void {
         if (state == STATE_FINISHED) {
@@ -1977,6 +2034,13 @@ class GameModel {
             clearFields();
         }
 
+        // Outside the session block above: a watch with no ActivityRecording
+        // writes no FIT file at all, and on that watch this ledger is the only
+        // record the game leaves behind.
+        if (keep) {
+            recordHistory();
+        }
+
         state = STATE_FINISHED;
         alert(Attention.TONE_STOP,
             [new Attention.VibeProfile(100, 500), new Attention.VibeProfile(0, 200),
@@ -2006,6 +2070,7 @@ class GameModel {
             session.stop();
         }
         session.save();
+        recordHistory();
         _session = null;
         clearFields();
     }
