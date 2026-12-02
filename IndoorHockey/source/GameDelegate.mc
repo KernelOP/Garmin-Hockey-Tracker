@@ -67,7 +67,9 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
     private var _model as GameModel;
 
     // When a physical button was last pressed, and whether one ever has been.
-    private var _lastKeyAt as Number = -1;
+    // Number? rather than -1 because a System.getTimer() reading is itself
+    // negative for half of every 50-day stretch of uptime. See MonoClock.
+    private var _lastKeyAt as Number? = null;
     private var _sawRealKey as Boolean = false;
 
     // A behaviour follows its key event in the same input dispatch, so the gap
@@ -101,7 +103,7 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
 
     //! Physical buttons, and only physical buttons, come through here.
     public function onKeyPressed(keyEvent as WatchUi.KeyEvent) as Boolean {
-        _lastKeyAt = System.getTimer();
+        _lastKeyAt = MonoClock.now();
         _sawRealKey = true;
 
         // START going down during a game starts timing a hold. It does not
@@ -184,14 +186,11 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
         if (!_sawRealKey) {
             return true;
         }
-        if (_lastKeyAt < 0) {
+        var at = _lastKeyAt;
+        if (at == null) {
             return false;
         }
-        var age = System.getTimer() - _lastKeyAt;
-        if (age < 0) {
-            return false;   // System.getTimer() wrapped; treat it as stale.
-        }
-        return age <= KEY_GRACE_MS;
+        return MonoClock.spanMs(MonoClock.now(), at) <= KEY_GRACE_MS;
     }
 
     //! START/STOP: start a game, or resume a paused one. Pausing a RUNNING

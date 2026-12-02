@@ -14,6 +14,7 @@ import Toybox.WatchUi;
 class IndoorHockeyApp extends Application.AppBase {
 
     private var _model as GameModel?;
+    private var _view as GameView?;
     private var _timer as Timer.Timer?;
 
     //! Constructor.
@@ -45,6 +46,35 @@ class IndoorHockeyApp extends Application.AppBase {
         }
     }
 
+    //! The system has given the app the screen again.
+    //!
+    //! onActive and onInactive arrived in API 4.2.3 and exist only on
+    //! multitasking products; vivoactive 5, the single most common watch this
+    //! app is installed on, is one of them. On every other product these are
+    //! simply never called, which is why they are safe to define everywhere.
+    //!
+    //! The per-second timer above is deliberately NOT touched by either of
+    //! these. It is what keeps the game being tracked, and the whole promise
+    //! of this app is that a game runs to its end without being touched - so
+    //! backgrounding the app must not stop timing it. Only the things that
+    //! need a player looking at the screen are suspended.
+    //! @param state Reserved by the system, null for now
+    public function onActive(state as Dictionary?) as Void {
+        var view = _view;
+        if (view != null) {
+            view.onAppActive();
+        }
+    }
+
+    //! The system has taken the screen away, without stopping the app.
+    //! @param state Reserved by the system, null for now
+    public function onInactive(state as Dictionary?) as Void {
+        var view = _view;
+        if (view != null) {
+            view.onAppInactive();
+        }
+    }
+
     //! One second of game time.
     public function onTick() as Void {
         var model = _model;
@@ -58,7 +88,9 @@ class IndoorHockeyApp extends Application.AppBase {
     public function getInitialView() as [Views] or [Views, InputDelegates] {
         var model = new $.GameModel();
         _model = model;
-        return [new $.GameView(model), new $.GameDelegate(model)];
+        var view = new $.GameView(model);
+        _view = view;
+        return [view, new $.GameDelegate(model)];
     }
 
     //! Pick up changes made in Garmin Connect without restarting the app.

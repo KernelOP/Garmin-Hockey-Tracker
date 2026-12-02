@@ -33,6 +33,9 @@ class GameView extends WatchUi.View {
 
     private var _model as GameModel;
     private var _timer as Timer.Timer?;
+    // Whether this view is the one on screen. Distinct from the app being in
+    // the foreground; see onAppInactive().
+    private var _onScreen as Boolean = false;
     private var _isRound as Boolean = true;
 
     // Strings that never change, loaded once. Loading a resource is expensive
@@ -90,10 +93,8 @@ class GameView extends WatchUi.View {
 
     //! Start the once-a-second redraw.
     public function onShow() as Void {
-        if (_timer == null) {
-            _timer = new Timer.Timer();
-        }
-        (_timer as Timer.Timer).start(method(:onTick), 1000, true);
+        _onScreen = true;
+        startRedraw();
         // The auto-end only runs while this screen can show its countdown and
         // GameDelegate can take the press that cancels it. See trackIdle().
         _model.viewVisible = true;
@@ -102,10 +103,8 @@ class GameView extends WatchUi.View {
     //! Stop redrawing while the view is off screen. The game clock itself is
     //! driven from the app, not from here, so it keeps running regardless.
     public function onHide() as Void {
-        var timer = _timer;
-        if (timer != null) {
-            timer.stop();
-        }
+        _onScreen = false;
+        stopRedraw();
         _model.viewVisible = false;
         // Losing the screen mid-hold means the system took it, and on every
         // product without a LIGHT key that means the controls menu - which is
@@ -115,9 +114,61 @@ class GameView extends WatchUi.View {
         _model.cancelPauseHold();
     }
 
+    //! The system has put the whole app into the background.
+    //!
+    //! On a multitasking product - vivoactive 5, Venu 3, fenix 8 and the rest
+    //! of the API 4.2.3 list - the app keeps running with its view stack
+    //! intact when the system takes the screen, so onHide() above is not
+    //! necessarily called. Everything that must stop when the player cannot
+    //! see the screen therefore has to be stopped from here as well, and the
+    //! two signals are kept apart rather than folded together: a menu covering
+    //! the game is not the same event as the system backgrounding the app, and
+    //! coming back from one must not undo the other.
+    //!
+    //! Wired from IndoorHockeyApp.onInactive(). Untested on hardware: the
+    //! simulator has no way to background an app, so what is verified here is
+    //! that it compiles for every product and does nothing on the ones that
+    //! never call it.
+    public function onAppInactive() as Void {
+        stopRedraw();
+        _model.appActive = false;
+        // The system taking the screen mid-hold is the same situation
+        // onHide() describes: the key coming up goes to whatever took the
+        // screen, so the hold would otherwise stay armed indefinitely.
+        _model.cancelPauseHold();
+    }
+
+    //! The app is back in the foreground.
+    public function onAppActive() as Void {
+        _model.appActive = true;
+        // Only if the game screen is the one underneath. Coming back to an
+        // open menu must not restart this view's redraw or re-arm the
+        // auto-end that onHide() suspended.
+        if (_onScreen) {
+            startRedraw();
+            WatchUi.requestUpdate();
+        }
+    }
+
     //! Once a second: ask for a redraw.
     public function onTick() as Void {
         WatchUi.requestUpdate();
+    }
+
+    //! Both of these are idempotent, which is what lets onShow()/onHide() and
+    //! the two app-level handlers above call them without coordinating.
+    private function startRedraw() as Void {
+        if (_timer == null) {
+            _timer = new Timer.Timer();
+        }
+        (_timer as Timer.Timer).start(method(:onTick), 1000, true);
+    }
+
+    private function stopRedraw() as Void {
+        var timer = _timer;
+        if (timer != null) {
+            timer.stop();
+        }
     }
 
     // ------------------------------------------------------------------

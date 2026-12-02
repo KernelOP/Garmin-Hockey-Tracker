@@ -159,13 +159,13 @@ class GameModel {
     public var shiftAlerts as Boolean = false;
 
     //! When START went down during a game, as a System.getTimer() reading, or
-    //! -1 when no hold is in progress.
+    //! null when no hold is in progress.
     //!
     //! The hold is timed here rather than in GameDelegate because two other
     //! objects have to be able to end it - the delegate on the key coming up,
     //! the view on losing the screen - and the model is the only thing both of
     //! them can see. See beginPauseHold() for why the view gets a say.
-    private var _pauseHoldSince as Number = -1;
+    private var _pauseHoldSince as Number? = null;
 
     //! Buzz on every change between on-ice and bench. Off by default.
     //!
@@ -242,18 +242,29 @@ class GameModel {
 
     // Summary values, captured before the session is handed back to the system.
     public var finalAvgHr as Number = 0;
+    //! False while the system has the app in the background.
+    //!
+    //! Separate from viewVisible, and both have to be true before the auto-end
+    //! may count: a menu covering the game and the system backgrounding the
+    //! whole app are different events, they can overlap, and leaving either
+    //! one does not mean the other has ended. Only multitasking products ever
+    //! set this false - see GameView.onAppInactive().
+    public var appActive as Boolean = true;
+
     public var finalMaxHr as Number = 0;
     public var finalCalories as Number = 0;
 
     // Clocks are kept as "time already banked" plus "running since", both in
-    // milliseconds from System.getTimer(), which is monotonic.
+    // milliseconds from System.getTimer(). That clock counts up from boot and
+    // passes through negative numbers on the way round; MonoClock says what
+    // that costs, and why these markers are Number? rather than -1.
     private var _gameAccumMs as Number = 0;
-    private var _gameSince as Number = -1;
+    private var _gameSince as Number? = null;
 
     // Shift and bench clocks run on wall time, not game time. Recovery happens
     // during whistles too, so a bench spell that spans a stoppage is longer
     // than the game clock says it is.
-    private var _segmentSince as Number = -1;
+    private var _segmentSince as Number? = null;
     // The segment clock is banked the same way the game clock is, so that a
     // pause does not land in ice or bench time. See pause().
     private var _segmentAccumMs as Number = 0;
@@ -351,8 +362,8 @@ class GameModel {
     // nine. The detector now drops a speed the moment it is handed a null, so
     // this constant alone decides how old a fix may be.
     private const SPEED_STALE_AFTER = 4;
-    // The instant the frame being drawn belongs to, or -1 between frames.
-    private var _frameNow as Number = -1;
+    // The instant the frame being drawn belongs to, or null between frames.
+    private var _frameNow as Number? = null;
 
     private var _speed as Float? = null;
     // Seconds since onPosition() last supplied a usable fix.
@@ -542,7 +553,39 @@ class GameModel {
     //! counts up and has no ceiling. It is the activity's timer time, and it is
     //! what the big clock shows.
     public function gameElapsedMs() as Number {
-        return _gameAccumMs + sinceMs(_gameSince);
+        var own = _gameAccumMs + sinceMs(_gameSince);
+        if (own > 0 || state != STATE_RUNNING) {
+            return own;
+        }
+        return systemTimerMs();
+    }
+
+    //! The system's own activity timer in milliseconds, or 0 when it cannot be
+    //! read. The backstop under every clock on the screen.
+    //!
+    //! Nothing in this app read Activity.Info.timerTime before this function
+    //! existed - grep the source for it and this was the only hit - and that
+    //! is precisely how the vivoactive 5 report was possible: 0:00 on the
+    //! watch for a whole game that arrived in Connect complete. The recording
+    //! and the display shared no source of truth, so the display could be
+    //! wrong by itself and nothing in the app was in a position to notice.
+    //!
+    //! This is consulted only when the app's own clock claims a RUNNING game
+    //! has taken no time at all, which no correct clock says after the first
+    //! second of play. Any future arithmetic mistake in the markers above
+    //! therefore degrades to the system's own figure instead of to a frozen
+    //! screen - and the system's figure is the one that reaches the FIT file,
+    //! so the watch and the phone can no longer disagree in silence.
+    private function systemTimerMs() as Number {
+        // No null check on the Info itself: the SDK declares
+        // Activity.getActivityInfo() as returning an Info rather than an Info?,
+        // and TYPECHECK=3 calls a guard on it unreachable code. The field
+        // inside it is nullable and is checked.
+        var timer = Activity.getActivityInfo().timerTime;
+        if (timer == null || timer < 0) {
+            return 0;
+        }
+        return timer;
     }
 
     //! What the big clock shows.
@@ -690,16 +733,27 @@ class GameModel {
     //! iceTimeMs() being _iceMs + segmentMs() with _iceMs at zero. Ice reading
     //! SMALLER than the shift inside it is impossible from one instant, and
     //! that is the tell.
-    private function sinceMs(marker as Number) as Number {
-        if (marker < 0) {
+    private function sinceMs(marker as Number?) as Number {
+        if (marker == null) {
             return 0;
         }
-        var delta = ((_frameNow >= 0) ? _frameNow : System.getTimer()) - marker;
-        if (delta < 0) {
-            // System.getTimer() wrapped around. Lose the wrap, not the game.
-            return 0;
+        return elapsedSince(marker);
+    }
+
+    //! Milliseconds from a marker to the instant of this frame, or to now when
+    //! no frame is open. For a marker that must exist.
+    //!
+    //! The null check being the caller's job is what separates this from
+    //! sinceMs(), and the separation is the point: a marker that may be unset
+    //! is a different question from one that cannot be, and answering both
+    //! with `< 0` is how "not running" came to be spelled the same way as
+    //! "this watch has been awake for 25 days". See MonoClock.
+    private function elapsedSince(marker as Number) as Number {
+        var now = _frameNow;
+        if (now == null) {
+            now = MonoClock.now();
         }
-        return delta;
+        return MonoClock.spanMs(now, marker);
     }
 
     // ------------------------------------------------------------------
@@ -734,7 +788,7 @@ class GameModel {
         // Restarts the segment clock as well as the game clock. On a resume
         // _segmentAccumMs still holds the part of the shift played before the
         // pause, so the shift continues rather than starting over.
-        _segmentSince = System.getTimer();
+        _segmentSince = MonoClock.now();
 
         // Any arm belongs to the run that is over. pause() already clears it
         // on the path through a pause, but clearing it on every entry to
@@ -745,7 +799,7 @@ class GameModel {
         // watch, which is the strongest possible evidence the game is not
         // forgotten, so the count starts again from there.
         _idleMs = 0;
-        _endArmedAt = -1;
+        _endArmedAt = null;
 
         // pause() stops the accelerometer, so resuming has to start it again.
         // Both calls are no-ops when they are not needed.
@@ -762,7 +816,7 @@ class GameModel {
             session.start();
         }
 
-        _gameSince = System.getTimer();
+        _gameSince = MonoClock.now();
         state = STATE_RUNNING;
         alert(Attention.TONE_START, [new Attention.VibeProfile(100, 300)]);
     }
@@ -841,7 +895,7 @@ class GameModel {
     private var _idleMs as Number = 0;
 
     //! When the auto-end warning went up, or -1 when it is not showing.
-    private var _endArmedAt as Number = -1;
+    private var _endArmedAt as Number? = null;
 
 
     //! Mean of the last few heart rates, or 0 when there are none.
@@ -942,21 +996,19 @@ class GameModel {
     //! does nothing at all. Those are the only two failure modes available
     //! here, and just one of them loses somebody's game.
     public function beginPauseHold() as Void {
-        _pauseHoldSince = System.getTimer();
+        _pauseHoldSince = MonoClock.now();
     }
 
     //! The hold is over. True if it lasted long enough to have been meant.
     public function endPauseHold() as Boolean {
         var since = _pauseHoldSince;
-        _pauseHoldSince = -1;
-        if (since < 0 || state != STATE_RUNNING) {
+        _pauseHoldSince = null;
+        if (since == null || state != STATE_RUNNING) {
             return false;
         }
-        var held = System.getTimer() - since;
-        if (held < 0) {
-            return false;   // getTimer() wrapped mid-hold. Lose the pause.
-        }
-        return held >= PAUSE_HOLD_MS;
+        // No wrap guard here any more. spanMs() cannot return a negative, so
+        // there is no longer a rollover for a deliberate pause to be lost to.
+        return MonoClock.spanMs(MonoClock.now(), since) >= PAUSE_HOLD_MS;
     }
 
     //! Abandon a hold without acting on it, from GameView.onHide().
@@ -967,22 +1019,21 @@ class GameModel {
     //! a stolen hold is dropped on the spot instead of staying armed until
     //! some later, unrelated key comes up.
     public function cancelPauseHold() as Void {
-        _pauseHoldSince = -1;
+        _pauseHoldSince = null;
     }
 
     //! True while START is down and the hold is being timed.
     public function pauseHoldArmed() as Boolean {
-        return _pauseHoldSince >= 0;
+        return _pauseHoldSince != null;
     }
 
     //! True once the hold has run long enough that letting go will pause.
     public function pauseHoldReady() as Boolean {
         var since = _pauseHoldSince;
-        if (since < 0) {
+        if (since == null) {
             return false;
         }
-        var held = ((_frameNow >= 0) ? _frameNow : System.getTimer()) - since;
-        return held >= PAUSE_HOLD_MS;
+        return elapsedSince(since) >= PAUSE_HOLD_MS;
     }
 
     //! Stop the clock without ending the game.
@@ -991,13 +1042,13 @@ class GameModel {
             return;
         }
         _gameAccumMs += sinceMs(_gameSince);
-        _gameSince = -1;
+        _gameSince = null;
         // Bank the segment and stop its clock. Without this the whole pause
         // would be banked as ice or bench time at the next flip: a fifteen
         // minute intermission would be recorded as a fifteen minute shift,
         // and the shift alert would fire the moment play resumed.
         _segmentAccumMs += sinceMs(_segmentSince);
-        _segmentSince = -1;
+        _segmentSince = null;
         // Nothing reads the accelerometer while the clock is stopped, so
         // sampling through a pause only spends battery and piles up samples
         // that would be averaged into the first second after the resume.
@@ -1007,7 +1058,7 @@ class GameModel {
             session.stop();
         }
         state = STATE_PAUSED;
-        _endArmedAt = -1;
+        _endArmedAt = null;
 
         // Abandon any recovery in flight. _recoverySeconds counts ticks, and
         // onTick() returns early while paused, so a recovery armed before a
@@ -1207,11 +1258,14 @@ class GameModel {
         _segHrMax = 0;
 
         detector.forceState(toIce ? ON_ICE : OFF_ICE);
-        // Carried as accumulated time rather than by moving the marker into the
-        // past, so the marker is never negative and sinceMs() cannot read it as
-        // "unset" and freeze the segment clock at zero.
+        // Carried as accumulated time rather than by moving the marker into
+        // the past. The original reason was that a backdated marker could go
+        // negative and then be read as "unset", which MonoClock has made
+        // impossible. The reason it stays is the one setLapFields() explains:
+        // the backdate has to telescope into the following segment, and that
+        // only works while it is banked rather than hidden inside the marker.
         _segmentAccumMs = backdate;
-        _segmentSince = System.getTimer();
+        _segmentSince = MonoClock.now();
         _shiftAlerted = false;
 
         if (toIce) {
@@ -1358,21 +1412,21 @@ class GameModel {
     //! Pin every clock on this draw to one instant, so the numbers on a frame
     //! cannot disagree with each other. Paired with closeFrame().
     public function openFrame() as Void {
-        _frameNow = System.getTimer();
+        _frameNow = MonoClock.now();
     }
 
     //! Release the frame clock. Always called, so a frame that throws part way
     //! through cannot freeze the clocks: openFrame() overwrites unconditionally
     //! and onTick() clears it as well.
     public function closeFrame() as Void {
-        _frameNow = -1;
+        _frameNow = null;
     }
 
     public function onTick() as Void {
         // Never run a tick against a frame's clock. Belt and braces: if a draw
         // somehow failed to close its frame, the per-second work would
         // otherwise read a stale instant and stop advancing.
-        _frameNow = -1;
+        _frameNow = null;
 
         // Before any branch returns: a fix goes stale on the bench, on pause
         // and on the ready screen exactly as it does during play.
@@ -1607,13 +1661,13 @@ class GameModel {
         // ON_ICE there, so there is no bench to time in the first place. Better
         // to do nothing than to end games on a signal that does not exist.
         if (!detector.isHealthy()) {
-            _endArmedAt = -1;
+            _endArmedAt = null;
             return;
         }
 
         if (onTheIce) {
             _idleMs = 0;
-            _endArmedAt = -1;
+            _endArmedAt = null;
             return;
         }
 
@@ -1651,7 +1705,7 @@ class GameModel {
         // screen comes back. A menu left open therefore suspends the feature,
         // which is the right way round - failing to end a game is recoverable
         // and ending one silently is not.
-        if (!viewVisible) {
+        if (!viewVisible || !appActive) {
             return;
         }
 
@@ -1659,18 +1713,18 @@ class GameModel {
         // turning the setting off in Garmin Connect during the countdown
         // actually calls the end off instead of watching it happen.
         if (endIdleMs <= 0) {
-            _endArmedAt = -1;
+            _endArmedAt = null;
             return;
         }
 
-        if (_endArmedAt >= 0) {
-            var age = System.getTimer() - _endArmedAt;
-            // A negative age means the millisecond clock wrapped, so the
-            // warning can no longer be timed. Saving is the safe outcome of an
-            // untimeable warning, exactly as "not armed" is the safe outcome
-            // of an untimeable pause arm: both pick the option that cannot
-            // lose a game.
-            if (age < 0 || age >= END_PROMPT_MS) {
+        var armed = _endArmedAt;
+        if (armed != null) {
+            // There is no untimeable warning any more. This used to end the
+            // game outright on a negative age, on the reasoning that saving is
+            // the safe resolution of a warning that cannot be timed;
+            // MonoClock.spanMs() times it across a rollover instead, so the
+            // countdown the player can see is the countdown that runs.
+            if (MonoClock.spanMs(MonoClock.now(), armed) >= END_PROMPT_MS) {
                 endGame(true);
             }
             return;
@@ -1681,7 +1735,7 @@ class GameModel {
         // notion of elapsed time.
         _idleMs += 1000;
         if (_idleMs >= endIdleMs) {
-            _endArmedAt = System.getTimer();
+            _endArmedAt = MonoClock.now();
             // Long-short-long-short-long, intended to be unmistakable
             // against the sensor warning - the alert most likely to be felt
             // in the same minute, and which used to share this array byte for
@@ -1719,25 +1773,23 @@ class GameModel {
         // in GameView is the only place it is ever shown. Leaving this at
         // RUNNING would arm a countdown that nothing draws and then save the
         // game with no warning at all - worse than not having the feature.
-        return _endArmedAt >= 0
+        return _endArmedAt != null
             && (state == STATE_RUNNING || state == STATE_PAUSED);
     }
 
     //! Milliseconds left before the game saves itself, for the countdown.
     public function endArmRemainingMs() as Number {
-        if (!isEndArmed()) {
+        var armed = _endArmedAt;
+        if (armed == null || !isEndArmed()) {
             return 0;
         }
-        // Deliberately not sinceMs(): it reports 0 for a wrapped millisecond
-        // clock, which here would read as a full thirty seconds remaining on
-        // the exact tick advanceIdle() decides an untimeable warning has
-        // expired and saves the game. The screen would freeze on ENDING GAME
-        // 30 and then the game would be gone. A wrap has to mean "no time
-        // left" in both places or one of them is lying.
-        var age = System.getTimer() - _endArmedAt;
-        if (age < 0) {
-            return 0;
-        }
+        // Deliberately not sinceMs(): the countdown has to be timed against
+        // now rather than against the open frame, so that what the header
+        // shows and what advanceIdle() decides are measured from the same
+        // instant. Both now read MonoClock.spanMs() of a live getTimer(), so a
+        // rollover can no longer leave one of them reporting thirty seconds
+        // left while the other saves the game.
+        var age = MonoClock.spanMs(MonoClock.now(), armed);
         var left = END_PROMPT_MS - age;
         return (left > 0) ? left : 0;
     }
@@ -1746,10 +1798,10 @@ class GameModel {
     //! off, so the press that dismissed it can be swallowed rather than also
     //! pausing the game.
     public function cancelAutoEnd() as Boolean {
-        if (_endArmedAt < 0) {
+        if (_endArmedAt == null) {
             return false;
         }
-        _endArmedAt = -1;
+        _endArmedAt = null;
         // Start the idle clock over, or the next tick would re-arm instantly
         // and the warning the player just dismissed would come straight back.
         _idleMs = 0;
@@ -1976,7 +2028,7 @@ class GameModel {
         }
 
         _gameAccumMs += sinceMs(_gameSince);
-        _gameSince = -1;
+        _gameSince = null;
 
         var elapsed = segmentMs();
         var endedOnIce = onIce();
@@ -2008,8 +2060,8 @@ class GameModel {
             setLapFields(elapsed, endedOnIce);
         }
         _segmentAccumMs = 0;
-        _segmentSince = -1;
-        _endArmedAt = -1;
+        _segmentSince = null;
+        _endArmedAt = null;
 
         detector.stop();
         disableGps();

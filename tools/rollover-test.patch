@@ -1,0 +1,25 @@
+# Move the app's millisecond clock to the 32-bit boundary, so an ordinary
+# simulator game crosses it. The simulator always boots near zero, which is
+# why the vivoactive 5 0:00 bug survived every simulator run until this
+# existed. Apply, build, play a game, then 'git apply -R' this file.
+#
+#   git apply tools/rollover-test.patch
+#   cd IndoorHockey && TYPECHECK=3 ./build.sh
+#
+--- a/IndoorHockey/source/MonoClock.mc
++++ b/IndoorHockey/source/MonoClock.mc
+@@ -55,8 +55,13 @@
+     //! `git apply -R` puts it back. See docs/release-2.6.1.md for what the
+     //! screen looks like on either side of that line, with and without the
+     //! fix.
++    var _testBase as Number? = null;
+     function now() as Number {
+-        return System.getTimer();
++        var t = System.getTimer();
++        if (_testBase == null) { _testBase = t; }
++        var v = (t - _testBase).toLong() + 2147463647l;   // boundary 20s in
++        while (v > MAX_SPAN) { v -= PERIOD; }
++        return v.toNumber();
+     }
+ 
+     //! Milliseconds from `marker` to `now`, both clock readings.

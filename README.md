@@ -684,6 +684,9 @@ IndoorHockey/
     GameView.mc        the one screen, plus the post-game summary
     GameDelegate.mc    buttons
     GameMenu.mc        in-game menu
+    GameHistory.mc     the season kept on the watch, in app storage
+    HistoryMenu.mc     the history and season-comparison screens
+    MonoClock.mc       every millisecond-clock reading and subtraction
     Fmt.mc             time formatting
   resources/
     fitfields.xml      how the developer fields render in Garmin Connect
@@ -692,6 +695,7 @@ IndoorHockey/
     drawables/         launcher icon
 tools/
   replay_detector.py   replay a recorded game through the detector offline
+  rollover-test.patch  move the clock to the 32-bit boundary, to test it
   sdkmanager-docker/   containerised SDK Manager + simulator
 docs/
   screenshots/         simulator captures used above
@@ -713,6 +717,16 @@ longer than the game clock says it is.
 
 Clocks are "time already banked" plus "running since", measured with
 `System.getTimer()`, so pausing and resuming cannot drift.
+
+Every reading of that clock, and every subtraction of two of them, goes through
+`MonoClock`. `System.getTimer()` is a **signed** 32-bit millisecond count since
+boot, so it is negative for about half of every 50-day stretch of uptime, and
+charging a watch is not a reboot. Storing `-1` in a marker to mean "not
+running" therefore froze every clock in the app on any watch that had been
+awake for 25 days, while the FIT file — timed by the system, not by this code —
+came out perfect. Markers are `Number?` and the sentinel is `null`.
+`tools/rollover-test.patch` reproduces the whole thing in the simulator, which
+otherwise always boots near zero and can never reach that state.
 
 Text is never positioned in fixed pixels. Each line picks the largest font that
 fits the **chord of the circle at that height** — on a round watch the usable
