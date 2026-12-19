@@ -304,7 +304,7 @@ Run app transfers. Nothing here is needed during normal play.
 | `START` / `STOP` | Start the game. **Hold** for a second to stop into the stop menu — resume, or end and save. A short press during a game does nothing at all. |
 | `BACK` (`LAP`) | Line change. `BACK` is the lap key in every Garmin activity, and a lap here *is* a shift, so this is the button that corrects the detector when it has the state wrong. |
 | `UP` / `DOWN` | Nothing. There is one data screen by design, so there is nothing to page through. |
-| `MENU` (hold `UP`) | Correct the shift state, pause, end or discard the game. Only while a game is open. |
+| `MENU` (hold `UP`, or hold `BACK` on watches with no `UP` key) | Correct the shift state, pause, end or discard the game. Only while a game is open. Also opens the season history before and after a game. |
 
 Two things follow from that, and both are deliberate departures from where this
 app started:

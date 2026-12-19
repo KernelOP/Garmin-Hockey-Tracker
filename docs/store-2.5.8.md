@@ -170,7 +170,9 @@ BUTTONS
 
 START begins the game. To stop, hold it for a second and let go; a short press
 during a game does nothing, and nor do screen taps.
-BACK is the lap key: a lap here is a line change. Hold UP for the menu.
+BACK is the lap key: a lap here is a line change. For the menu - correct a
+shift, discard a game, see your season - hold UP. On a vivoactive, a Venu or
+any other watch with no UP key, hold BACK instead.
 
 SETTINGS
 

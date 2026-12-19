@@ -136,7 +136,53 @@ class ShiftDetector {
 
     // Shortened windows, used when heart rate or GPS agrees with motion.
     private const CONFIRM_ICE_FAST = 3;
-    private const CONFIRM_BENCH_FAST = 7;
+    // Seven until 2.6.2, when a player wrote: "The shifts are too sensitive.
+    // I'll be standing at a face off and it thinks I'm on the bench."
+    //
+    // He is right, and the mechanism is specific. Standing at a faceoff is
+    // stillness with a FALLING heart rate, because the player has just
+    // finished skating - which is exactly what corroboratesBench() tests for.
+    // So the exit took the corroborated path and needed only seven seconds of
+    // standing to end a shift the player was still in the middle of. Worse,
+    // MIN_BENCH_SEC then blocks re-entry for twenty, so one faceoff costs a
+    // spurious shift end, twenty seconds of ice recorded as bench, and a
+    // spurious new shift when the puck drops. Pre-2.6.0 it also fired a lap,
+    // which is to say a buzz and a voice prompt on the phone.
+    //
+    // Replayed over the five recorded games, at the shipped constant set,
+    // varying nothing but this window (tools/replay_detector.py, era 262):
+    //
+    //          shifts      ice share       bench spells <= 35 s
+    //   7 s      128      37.8 - 43.0 %            19
+    //   9 s      119      40.4 - 49.5 %            14
+    //  11 s      117      41.2 - 53.3 %            12
+    //  14 s      109      48.8 - 58.1 %             9
+    //
+    // Nine, not more. The step from 7 to 9 removes five of the nineteen short
+    // spells and is the largest single drop in the table; 9 to 11 removes two
+    // more and 11 to 14 only three, while the ice share keeps climbing - past
+    // nine the window is mostly buying ice share rather than removing
+    // artefacts, and ice share bought by deferring every exit is not evidence
+    // of anything. Independently: 11-16's ice share had been sitting about
+    // five points under what the number of defencemen dressed predicts, and
+    // nine moves it from 43.0 % to 49.0 %, which is where that prediction puts
+    // it. That is one game and one prediction, not a proof - the hand-counted
+    // game this detector has always needed is still not counted.
+    //
+    // Two safety checks, both from the harness's own rules. No window stalls
+    // the detector: the longest bench across all five games stays 273-336 s at
+    // every value, which is an intermission, not a detector that has stopped.
+    // And with heart rate stripped out all five games give the same 106 shifts
+    // at 7, 9, 11 and 14 -
+    // corroboratesBench() needs a fresh rate or a GPS fix to return true at
+    // all, so this constant is inert exactly when the sensor has dropped out.
+    // It cannot make the dropout case worse.
+    //
+    // Not to be confused with the finding above that a longer fast window
+    // "removes good shifts twice as fast as bad". That was measured on
+    // CONFIRM_ICE_FAST and spurious shift ENTRIES. This is the exit, and the
+    // error runs the other way.
+    private const CONFIRM_BENCH_FAST = 9;
 
     // Heart rate samples kept for the slope estimate.
     private const HR_WINDOW = 20;

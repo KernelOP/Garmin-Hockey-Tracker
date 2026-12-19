@@ -181,7 +181,12 @@ class GameModel {
     //! see by looking, and its only real use is noticing a misdetection in
     //! time to correct it - which is a thing to opt into, not out of.
     public var changeAlerts as Boolean = false;
-    public var autoLap as Boolean = true;
+    // False, matching settings.xml and readBoolean()'s default. It read true
+    // here until 2.6.2 - harmless, because initialize() calls loadSettings()
+    // before any game can start, but it was the one line in the app still
+    // claiming laps are on by default, and a stale initializer that only
+    // happens to be overwritten is a trap for whoever reorders that call.
+    public var autoLap as Boolean = false;
     public var useGps as Boolean = true;
     public var sensitivity as Number = 1;
     public var activityType as Number = ACTIVITY_HOCKEY;

@@ -224,7 +224,17 @@ _V258 = dict(CONFIRM_ICE=6, CONFIRM_BENCH=14, CONFIRM_ICE_FAST=3,
              CONFIRM_BENCH_FAST=7, HR_OFFSET_ARM=False,
              MIN_SHIFT_SEC=12, MIN_BENCH_SEC=20, VETO_OVERRIDE_SEC=14)
 
-ERA_NAMES = {'old': _OLD, 'mid': _MID, 'new': _NEW, '258': _V258}
+# v2.6.2 onward: the bench fast window goes from 7 to 9. A player reported
+# being put on the bench while standing at a faceoff, which is stillness with a
+# falling heart rate - indistinguishable from a line change to
+# corroboratesBench(), and seven seconds was short enough to catch it. See
+# ShiftDetector.mc for the sweep this came from.
+_V262 = dict(CONFIRM_ICE=6, CONFIRM_BENCH=14, CONFIRM_ICE_FAST=3,
+             CONFIRM_BENCH_FAST=9, HR_OFFSET_ARM=False,
+             MIN_SHIFT_SEC=12, MIN_BENCH_SEC=20, VETO_OVERRIDE_SEC=14)
+
+ERA_NAMES = {'old': _OLD, 'mid': _MID, 'new': _NEW, '258': _V258,
+             '262': _V262}
 
 ERAS = {
     0.55: _OLD, 0.45: _OLD, 0.35: _OLD, 0.27: _OLD, 0.21: _OLD,
@@ -631,7 +641,10 @@ class Detector:
     # every replay that did not come through an era dict at a window the app
     # has never shipped.
     CONFIRM_ICE, CONFIRM_BENCH = 6, 14
-    CONFIRM_ICE_FAST, CONFIRM_BENCH_FAST = 3, 7
+    # The bench fast window is 9 from 2.6.2, not 7. Kept in step with
+    # ShiftDetector.mc on purpose: see the comment above about what happened
+    # the last time this default described a version that never shipped.
+    CONFIRM_ICE_FAST, CONFIRM_BENCH_FAST = 3, 9
     # 20 from 2.5.4; 8 before it. Every era below predates that, so both
     # carry the 8 explicitly rather than relying on this default.
     MIN_SHIFT_SEC, MIN_BENCH_SEC = 20, 20

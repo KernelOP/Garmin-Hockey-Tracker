@@ -3,7 +3,8 @@
 //
 // There are two. The stop menu is what STOP raises mid-game, and it mirrors the
 // menu a stock Garmin activity shows after you stop a run - resume, save,
-// discard. The in-game menu is what holding UP raises, and it holds the same
+// discard. The in-game menu is what the MENU behaviour raises - a long press
+// on UP, or on BACK where there is no UP key - and it holds the same
 // plus the corrections that no longer have a button of their own.
 //
 
@@ -38,9 +39,16 @@ module GameMenus {
     //! produces two presses inside three seconds every time.
     //!
     //! So the only destructive item in the app is now reachable only from
-    //! the menu raised by HOLDING UP, which is a gesture a glove against a
+    //! the menu raised by a long press, which is a gesture a glove against a
     //! button cannot produce. Everything this menu offers either continues
     //! the game or saves it.
+    //!
+    //! That reasoning still holds, and the 2026-12 report of "no option to
+    //! discard a workout" is not an argument against it - the player had
+    //! simply never found the menu, because the documentation named a button
+    //! his watch does not have. Making the menu easier to find is the fix.
+    //! Putting discard back here is not: it would hand the glove its game
+    //! back.
     function stopMenu(model as $.GameModel) as WatchUi.Menu2 {
         var menu = new WatchUi.Menu2({
             :title => WatchUi.loadResource($.Rez.Strings.MenuStoppedTitle) as String
@@ -51,7 +59,7 @@ module GameMenus {
         return menu;
     }
 
-    //! What holding UP raises: the corrections as well as the exits.
+    //! What the MENU behaviour raises: the corrections as well as the exits.
     function build(model as $.GameModel) as WatchUi.Menu2 {
         var menu = new WatchUi.Menu2({
             :title => WatchUi.loadResource($.Rez.Strings.MenuTitle) as String

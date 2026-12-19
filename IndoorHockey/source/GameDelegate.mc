@@ -7,7 +7,19 @@
 //   START/STOP   start the game; HOLD to stop and get the stop menu
 //   BACK (LAP)   mark a lap - here, a line change
 //   UP / DOWN    nothing during play, as on a profile with one data screen
-//   hold UP      the menu
+//   hold MENU    the menu
+//
+// MENU is a BEHAVIOUR, not a button, and that distinction is not pedantic.
+// The system maps it: on a five-button watch it is a long press on UP, but 34
+// of the 126 products this app supports have no UP key at all - every
+// vivoactive, every Venu, the Approach S series - and there it is a long press
+// on BACK. vivoactive 5 is in that list and is the single most common watch
+// this app is installed on, so the shorthand "hold UP" is wrong for more than
+// a quarter of the products and for most of the actual installs. It was
+// written in the README and in the store listing anyway, which is the likely
+// reason a player reported in 2026-12 that the app has "no option to discard a
+// workout": discard is in this menu, and the instructions sent him to a button
+// his watch does not have.
 //
 // Two things follow from that and are worth stating, because both are
 // departures from where this app started.
@@ -318,7 +330,8 @@ class GameDelegate extends WatchUi.BehaviorDelegate {
         return false;
     }
 
-    //! MENU (hold UP): everything the buttons no longer do.
+    //! MENU (hold UP, or hold BACK where there is no UP key): everything the
+    //! buttons no longer do.
     //!
     //! Two different screens, because the question "what can I do here" has
     //! two different answers. During a game it is the corrections and the ways
