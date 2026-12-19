@@ -149,25 +149,49 @@ class ShiftDetector {
     // spurious new shift when the puck drops. Pre-2.6.0 it also fired a lap,
     // which is to say a buzz and a voice prompt on the phone.
     //
-    // Replayed over the five recorded games, at the shipped constant set,
+    // Replayed over all fourteen recorded games, at the shipped constant set,
     // varying nothing but this window (tools/replay_detector.py, era 262):
     //
-    //          shifts      ice share       bench spells <= 35 s
-    //   7 s      128      37.8 - 43.0 %            19
-    //   9 s      119      40.4 - 49.5 %            14
-    //  11 s      117      41.2 - 53.3 %            12
-    //  14 s      109      48.8 - 58.1 %             9
+    //          shifts    bench spells <= 35 s    mean ice share
+    //   7 s      392              71                 44.3 %
+    //   9 s      372              60                 47.6 %
+    //  11 s      358              50                 49.2 %
+    //  14 s      333              42                 53.3 %
     //
-    // Nine, not more. The step from 7 to 9 removes five of the nineteen short
-    // spells and is the largest single drop in the table; 9 to 11 removes two
-    // more and 11 to 14 only three, while the ice share keeps climbing - past
-    // nine the window is mostly buying ice share rather than removing
-    // artefacts, and ice share bought by deferring every exit is not evidence
-    // of anything. Independently: 11-16's ice share had been sitting about
-    // five points under what the number of defencemen dressed predicts, and
-    // nine moves it from 43.0 % to 49.0 %, which is where that prediction puts
-    // it. That is one game and one prediction, not a proof - the hand-counted
-    // game this detector has always needed is still not counted.
+    // READ THAT TABLE CAREFULLY, because an earlier version of this comment
+    // did not. On the first five games it looked as though 7 to 9 was a knee -
+    // the big drop, with diminishing returns after it - and "nine, not more"
+    // was written down as if the data had chosen it. Nine more games arrived
+    // on 2026-12-19 and the curve is a straight line: every two seconds of
+    // window costs about ten short spells and about twenty shifts, all the way
+    // from 7 to 14. There is no knee. This metric cannot choose the value, and
+    // claiming it had was exactly the flattering mistake this file warns about
+    // three times already.
+    //
+    // What the data DOES support is moving off seven at all, and that rests on
+    // a different measurement. Median absolute motion inside each segment the
+    // shipped detector called, over all fourteen games:
+    //
+    //   confirmed shifts                 142 mg   (quartiles 120 / 196)
+    //   bench spells <= 25 s              54 mg   (quartiles   9 /  82)
+    //   first 25 s of bench spells >= 2 min   26 mg
+    //   the rest of those spells          18 mg
+    //
+    // A short bench spell carries about twice the motion of the matched HEAD
+    // of a long one, so it is not merely the settling period after a shift -
+    // the obvious confound, and the one that has to be ruled out before any of
+    // this means anything. But at 54 mg it is nowhere near a shift's 142, and
+    // it sits below MOTION_FLOOR. That is a player standing up and moving a
+    // little: a faceoff, exactly as reported. Nineteen spells, with quartiles
+    // that overlap the comparison heavily, so it is support and not proof.
+    //
+    // So: nine because it is the SMALLEST step that answers the report, not
+    // because the data picked it out. Eleven is equally defensible on
+    // everything above. Fourteen is not - it puts the mean ice share at 53 %
+    // and several games near 60 %, which for a defenceman implies about three
+    // defencemen dressed. Choosing properly between nine and eleven needs
+    // either the hand-counted game this detector has always needed, or simply
+    // the number of defencemen dressed each night.
     //
     // Two safety checks, both from the harness's own rules. No window stalls
     // the detector: the longest bench across all five games stays 273-336 s at

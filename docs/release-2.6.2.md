@@ -99,15 +99,12 @@ nothing but this window:
 
 Nine, not more. 7 → 9 removes five of the nineteen short spells and is the
 largest single step in the table; 9 → 11 removes two more and 11 → 14 only
-three, while the ice share keeps climbing. Past nine the window is mostly
-buying ice share rather than removing artefacts, and ice share bought by
-deferring every exit is not evidence of anything.
+three.
 
-One independent check: 11-16's ice share had been sitting about five points
-under what the number of defencemen dressed predicts. Nine moves it from
-43.0 % to 49.0 %, which is where that prediction puts it. That is one game and
-one prediction, not a proof — **the hand-counted game this detector has always
-needed is still not counted.**
+> **Corrected the same day.** Nine more games came off the watch on 2026-12-19,
+> tripling the dataset, and the paragraph above does not survive them. See
+> [the correction](#correction-2026-12-19) below. The constant stays at 9; the
+> reasoning that chose it was wrong.
 
 ### Why this is safe
 
@@ -141,3 +138,61 @@ comments only.
 - The hand-counted game. Every ice-share figure in this document is measured
   against the detector's own output, not against a human counting shifts from
   the bench.
+
+
+---
+
+## Correction, 2026-12-19
+
+Nine games recorded between 21 November and 18 December were pulled off the
+watch the same day this release was written, taking the dataset from five
+games to fourteen. The sweep above was re-run on all of them.
+
+**There is no knee.** Over fourteen games:
+
+| window | shifts | bench spells ≤ 35 s | mean ice share |
+| --- | --- | --- | --- |
+| 7 s | 392 | 71 | 44.3 % |
+| 9 s | 372 | 60 | 47.6 % |
+| 11 s | 358 | 50 | 49.2 % |
+| 14 s | 333 | 42 | 53.3 % |
+
+Every two seconds of window costs about ten short spells and about twenty
+shifts, in a straight line from 7 to 14. On five games the first step looked
+like a knee; on fourteen it is simply the first step of a ramp. **This metric
+cannot choose the value**, and the release notes above claimed it had — the
+same flattering mistake `ShiftDetector.mc` already warns about three times.
+
+### What does hold up
+
+The case for moving off seven at all, which rests on a measurement not in the
+original notes. Median absolute motion inside each segment the shipped
+detector called, over all fourteen games:
+
+| segment | median motion | quartiles |
+| --- | --- | --- |
+| confirmed shifts | **142 mg** | 120 / 196 |
+| bench spells ≤ 25 s | **54 mg** | 9 / 82 |
+| first 25 s of bench spells ≥ 2 min | 26 mg | — |
+| the rest of those spells | 18 mg | — |
+
+The third row is the confound that had to be ruled out: the start of *any*
+bench spell contains skating to the bench and climbing over the boards, so a
+short spell might be nothing but that settling period. It is not — a short
+spell carries about twice the motion of the matched head of a long one.
+
+But 54 mg is nowhere near a shift's 142, and it sits below `MOTION_FLOOR`.
+That is a player standing up and moving a little, which is a faceoff, exactly
+as reported. Nineteen spells with heavily overlapping quartiles: support, not
+proof.
+
+### Where that leaves the constant
+
+Nine stays, but for an honest reason: it is the **smallest step that answers
+the report**, not a value the data selected. Eleven is equally defensible.
+Fourteen is not — it puts the mean ice share at 53 % and several games near
+60 %, which for a defenceman implies about three defencemen dressed.
+
+Choosing properly between 9 and 11 needs either the hand-counted game, or just
+**the number of defencemen dressed each night** — which is one number per game
+and would pin the true ice share immediately.
