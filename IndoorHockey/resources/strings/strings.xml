@@ -101,7 +101,7 @@
     <string id="SetShiftSeconds">Shift alert (sec)</string>
     <string id="SetShiftSecondsPrompt">Buzz when a shift reaches this length</string>
     <string id="SetSensitivity">Shift sensitivity</string>
-    <string id="SetSensitivityPrompt">How easily movement counts as being on the ice</string>
+    <string id="SetSensitivityPrompt">How easily movement counts as being on the ice. Choose High if standing still at a faceoff puts you on the bench</string>
     <string id="SensLow">Low</string>
     <string id="SensNormal">Normal</string>
     <string id="SensHigh">High</string>

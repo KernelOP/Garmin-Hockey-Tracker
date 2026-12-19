@@ -233,8 +233,20 @@ _V262 = dict(CONFIRM_ICE=6, CONFIRM_BENCH=14, CONFIRM_ICE_FAST=3,
              CONFIRM_BENCH_FAST=9, HR_OFFSET_ARM=False,
              MIN_SHIFT_SEC=12, MIN_BENCH_SEC=20, VETO_OVERRIDE_SEC=14)
 
+# v2.6.3: 11 at normal sensitivity, fitted against the only ground truth there
+# is - four defencemen dressed, so about a 50% share - across fourteen games
+# rather than the five 2.6.2 had. 2.6.2 shipped for a few hours and was never
+# uploaded, so in practice this follows 2.6.1 straight on.
+_V263 = dict(CONFIRM_ICE=6, CONFIRM_BENCH=14, CONFIRM_ICE_FAST=3,
+             CONFIRM_BENCH_FAST=11, HR_OFFSET_ARM=False,
+             MIN_SHIFT_SEC=12, MIN_BENCH_SEC=20, VETO_OVERRIDE_SEC=14)
+# What the sensitivity setting now selects: (band, bench fast window). The two
+# pull the SAME way on purpose - a high band and a short exit window both count
+# less as ice - which is what makes the setting monotone. See setSensitivity().
+SENSITIVITY = {'low': (0.24, 9), 'normal': (0.18, 11), 'high': (0.14, 13)}
+
 ERA_NAMES = {'old': _OLD, 'mid': _MID, 'new': _NEW, '258': _V258,
-             '262': _V262}
+             '262': _V262, '263': _V263}
 
 ERAS = {
     0.55: _OLD, 0.45: _OLD, 0.35: _OLD, 0.27: _OLD, 0.21: _OLD,
@@ -641,10 +653,13 @@ class Detector:
     # every replay that did not come through an era dict at a window the app
     # has never shipped.
     CONFIRM_ICE, CONFIRM_BENCH = 6, 14
-    # The bench fast window is 9 from 2.6.2, not 7. Kept in step with
-    # ShiftDetector.mc on purpose: see the comment above about what happened
-    # the last time this default described a version that never shipped.
-    CONFIRM_ICE_FAST, CONFIRM_BENCH_FAST = 3, 9
+    # The bench fast window is 11 from 2.6.3 (it was 7 to 2.6.1 and 9 for the
+    # few hours 2.6.2 existed). On the watch it is no longer a constant at all:
+    # setSensitivity() gives 13 / 11 / 9 for low / normal / high, and 11 is the
+    # normal one. Kept in step with ShiftDetector.mc on purpose - see the
+    # comment above about what happened the last time this default described a
+    # version that never shipped.
+    CONFIRM_ICE_FAST, CONFIRM_BENCH_FAST = 3, 11
     # 20 from 2.5.4; 8 before it. Every era below predates that, so both
     # carry the 8 explicitly rather than relying on this default.
     MIN_SHIFT_SEC, MIN_BENCH_SEC = 20, 20

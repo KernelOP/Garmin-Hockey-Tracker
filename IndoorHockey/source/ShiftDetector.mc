@@ -185,13 +185,37 @@ class ShiftDetector {
     // little: a faceoff, exactly as reported. Nineteen spells, with quartiles
     // that overlap the comparison heavily, so it is support and not proof.
     //
-    // So: nine because it is the SMALLEST step that answers the report, not
-    // because the data picked it out. Eleven is equally defensible on
-    // everything above. Fourteen is not - it puts the mean ice share at 53 %
-    // and several games near 60 %, which for a defenceman implies about three
-    // defencemen dressed. Choosing properly between nine and eleven needs
-    // either the hand-counted game this detector has always needed, or simply
-    // the number of defencemen dressed each night.
+    // Eleven, and the number that chose it came from the player: usually four
+    // defencemen dressed, so two spots of four, so about 50 %. Mean ice share
+    // over the fourteen games is 44.3 % at 7, 47.6 % at 9, 49.2 % at 11,
+    // 51.4 % at 13 and 53.3 % at 14. Eleven is the match, and it is also the
+    // last value before games start crossing 55 % - two of fourteen at 11,
+    // five at 14 - which for a defenceman would mean fewer than four dressed.
+    //
+    // The reason a longer window is nearly free is transition(): it sets
+    // _backtrackMs to the whole confirmation window, so the boundary is dated
+    // back to where the stillness actually began. Waiting longer does not
+    // shorten the shift it ends; it only means an exit whose stillness did not
+    // last that long never happens at all. And no genuine bench spell is that
+    // short - MIN_BENCH_SEC already asserts exactly that, twenty seconds, and
+    // the detector has been committing to exits on seven.
+    //
+    // That asymmetry was the real bug. The app believed a bench spell is never
+    // under twenty seconds and then committed to one after seven.
+    //
+    // It also says where the ceiling is. Benches are not motionless - a player
+    // leans, fidgets, climbs the boards - and _benchStreak is built from
+    // consecutive quiet seconds, so past some window a real bench spell can
+    // stop accumulating enough of them and is absorbed into the shift around
+    // it. That is what the climb past 13 is: not artefact removal any more but
+    // genuine rest being eaten, which is why this stops at 11 rather than
+    // running to the 20 that MIN_BENCH_SEC would license.
+    //
+    // All of which is position-independent except the 50 %, which is this
+    // player's roster. The DIRECTION generalises - a faceoff is a faceoff for
+    // a forward too, and backdating is free for everyone - but the exact value
+    // is fitted to one defenceman's season. So it is no longer a const: see
+    // setSensitivity().
     //
     // Two safety checks, both from the harness's own rules. No window stalls
     // the detector: the longest bench across all five games stays 273-336 s at
@@ -206,7 +230,11 @@ class ShiftDetector {
     // "removes good shifts twice as fast as bad". That was measured on
     // CONFIRM_ICE_FAST and spurious shift ENTRIES. This is the exit, and the
     // error runs the other way.
-    private const CONFIRM_BENCH_FAST = 9;
+    // Set by setSensitivity(): 13 low, 11 normal, 9 high. Not a const, so
+    // that a player who stands around more than this one can move it without
+    // a rebuild - see setSensitivity() for why that matters more here than
+    // anywhere else in this file.
+    private var _benchFast as Number = 11;
 
     // Heart rate samples kept for the slope estimate.
     private const HR_WINDOW = 20;
@@ -445,13 +473,47 @@ class ShiftDetector {
     private var _pendingSum as Number = 0;
     private var _pendingCount as Number = 0;
 
-    //! Constructor. sensitivity: 0 low (fewer, longer shifts), 1 normal, 2 high.
+    //! Constructor. sensitivity: 0 low, 1 normal, 2 high.
+    //!
+    //! "0 low (fewer, longer shifts)" is what this line said until 2.6.3, and
+    //! it was wrong in both halves. Measured across fourteen games at the
+    //! 2.6.1 constants: low gives 386 shifts with a 42 s median, normal 392 at
+    //! 55 s, high 383 at 64 s. Low is MORE shifts and SHORTER ones, and the
+    //! count is not monotone in the setting at all - which this repo already
+    //! knew and wrote down under "Self-calibration was tried and rejected",
+    //! where shift count is shown to rise and then fall as the band moves.
+    //! The resources have always described it correctly: "How easily movement
+    //! counts as being on the ice." Only the code said otherwise.
     public function initialize(sensitivity as Number) {
         setSensitivity(sensitivity);
     }
 
-    //! Move the decision boundary within the learned band. A high sensitivity
-    //! puts it closer to the resting level, so less movement counts as a shift.
+    //! Move the decision boundary within the learned band, and with it the
+    //! window an exit has to clear. A high sensitivity puts the boundary closer
+    //! to the resting level, so less movement counts as a shift.
+    //!
+    //! The exit window moved in here in 2.6.3 because the band is not the only
+    //! thing a player might need to adjust and it was the only thing they
+    //! could. CONFIRM_BENCH_FAST is fitted against ONE defenceman's fourteen
+    //! games and one fact he supplied - four defencemen dressed, so about a
+    //! 50 % share. A forward on three lines, a rec player whose faceoffs take
+    //! half a minute, or anyone whose bench is livelier than his needs a
+    //! different number, and nothing in a FIT file reveals which. High gives
+    //! 13, normal 11, low 9.
+    //!
+    //! That direction is deliberate and was measured both ways. The band and
+    //! the window have to pull together: a high band counts less as ice, and a
+    //! short exit window also counts less as ice, so they belong on the same
+    //! end. Opposed (low 13, high 9) the three settings span 40.6-54.5 % ice
+    //! and the shift count is non-monotone, 346 / 358 / 355. Pulling together
+    //! they span 37.0-58.7 % with the count monotone at 369 / 358 / 319 - a
+    //! range nearly twice as wide, and a setting that finally moves one way.
+    //!
+    //! So a player whose faceoffs are being read as bench should set this
+    //! HIGH, not low. "Too sensitive" is the natural way to describe that
+    //! complaint and the natural fix is to turn a thing called sensitivity
+    //! down, which is the opposite of what helps - which is why the prompt in
+    //! the resources says what the setting does rather than naming it.
     //!
     //! Fitted with tools/replay_detector.py, which replays a recorded game
     //! through this state machine offline. The history matters, because each
@@ -491,10 +553,13 @@ class ShiftDetector {
     public function setSensitivity(sensitivity as Number) as Void {
         if (sensitivity <= 0) {
             _band = 0.24;
+            _benchFast = 9;
         } else if (sensitivity >= 2) {
             _band = 0.14;
+            _benchFast = 13;
         } else {
             _band = 0.18;
+            _benchFast = 11;
         }
     }
 
@@ -822,7 +887,7 @@ class ShiftDetector {
                 return transition(ON_ICE, needed);
             }
         } else {
-            var wanted = corroboratesBench() ? CONFIRM_BENCH_FAST : CONFIRM_BENCH;
+            var wanted = corroboratesBench() ? _benchFast : CONFIRM_BENCH;
             if (_benchStreak >= wanted && _secondsInState >= MIN_SHIFT_SEC) {
                 return transition(OFF_ICE, wanted);
             }
